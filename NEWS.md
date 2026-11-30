@@ -1,5 +1,12 @@
 # mixvlmc (development version)
 
+## Bug fixes
+* with the C++ backend, `vlmc()`, `ctx_tree()` and `tune_vlmc()` crashed R
+  (C stack overflow) on time series with very long repeats, such as a long run
+  of a single state, when the maximal depth is large (`tune_vlmc()` removes the
+  depth limit with this backend): the traversals of the context trees are no
+  longer recursive
+
 # mixvlmc 0.3.1
 This release introduces a class for discrete time series, a new
 representation of context trees with a LaTeX output integrated with knitr, and
