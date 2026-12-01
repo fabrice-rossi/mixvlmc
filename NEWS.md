@@ -1,5 +1,14 @@
 # mixvlmc (development version)
 
+## Improvements
+* with the C++ backend, `tune_vlmc()` computes the likelihoods and the
+  characteristics of all the pruned models in a single pass over the context
+  tree instead of pruning the tree and recomputing the likelihood for each
+  cut off. Only the selected model is built (as well as the intermediate
+  models when `save = "all"`). Results are unchanged, except for the order in
+  which `contexts()` lists the contexts of the selected model; tuning is about
+  5 to 30 times faster
+
 ## Bug fixes
 * with the C++ backend, `vlmc()`, `ctx_tree()` and `tune_vlmc()` crashed R
   (C stack overflow) on time series with very long repeats, such as a long run

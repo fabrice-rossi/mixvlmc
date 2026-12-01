@@ -87,6 +87,9 @@ class SuffixTree {
                        bool extended,
                        bool verbose) const;
   int count_full_nodes() const;
+  Rcpp::List tune_path(const Rcpp::NumericVector& cutoffs,
+                       const Rcpp::IntegerVector& y,
+                       int ignore) const;
   double default_loglikelihood() const;
   Rcpp::IntegerVector simulate(Rcpp::IntegerVector start,
                                int n,

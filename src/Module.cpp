@@ -52,6 +52,9 @@ RCPP_MODULE(suffixtree) {
       .method("loglikelihood", &SuffixTree::loglikelihood,
               "Return the loglikelihood of a new sequence when the tree is "
               "interpreted as a VLMC")
+      .method("tune_path", &SuffixTree::tune_path,
+              "Compute the characteristics of the models obtained by pruning "
+              "the tree with a series of cut off values")
       .method("count_full_nodes", &SuffixTree::count_full_nodes,
               "Return the number of full nodes in the suffix tree")
       .method("logLik", &SuffixTree::default_loglikelihood,

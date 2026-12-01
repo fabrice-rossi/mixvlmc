@@ -180,8 +180,17 @@ tune_vlmc <- function(x, criterion = c("BIC", "AIC"),
     all_models <- vector(mode = "list", length = length(cutoffs))
   }
   max_order <- depth(model)
+  ## with the C++ backend, the characteristics of all the pruned models are
+  ## computed in a single pass (NULL if this is not possible)
+  path <- NULL
+  if (backend == "C++") {
+    path <- tune_path_cpp(base_model, cutoffs, x, initial, max_order)
+  }
+  best_k <- 1
   repeat {
-    if (initial == "truncated") {
+    if (!is.null(path)) {
+      ll <- path$ll[[k]]
+    } else if (initial == "truncated") {
       ll <- loglikelihood(model,
         initial = "truncated", newdata = x,
         ignore = max_order
@@ -192,7 +201,10 @@ tune_vlmc <- function(x, criterion = c("BIC", "AIC"),
     crit <- f_criterion(ll)
     if (crit <= best_crit) {
       best_crit <- crit
-      best_model <- model
+      best_k <- k
+      if (is.null(path)) {
+        best_model <- model
+      }
       if (verbose > 0) {
         message(
           "Improving criterion = ", format(best_crit), ", likelihood = ", format(ll),
@@ -200,8 +212,13 @@ tune_vlmc <- function(x, criterion = c("BIC", "AIC"),
         )
       }
     }
-    results$depth[k] <- depth(model)
-    results$nb_contexts[k] <- context_number(model)
+    if (!is.null(path)) {
+      results$depth[k] <- path$depth[k]
+      results$nb_contexts[k] <- path$nb_ctx[k]
+    } else {
+      results$depth[k] <- depth(model)
+      results$nb_contexts[k] <- context_number(model)
+    }
     results$loglikelihood[k] <- ll
     results$AIC[k] <- stats::AIC(ll)
     results$BIC[k] <- stats::BIC(ll)
@@ -209,13 +226,25 @@ tune_vlmc <- function(x, criterion = c("BIC", "AIC"),
       if (verbose > 0) {
         message("Pruning vlmc with cutoff = ", format(cutoffs[k]))
       }
-      model <- prune(model, cutoff = cutoffs[k])
-      if (save == "all") {
-        all_models[[k]] <- model
+      if (is.null(path) || save == "all") {
+        model <- prune(model, cutoff = cutoffs[k])
+        if (save == "all") {
+          all_models[[k]] <- model
+        }
       }
       k <- k + 1
     } else {
       break
+    }
+  }
+  if (!is.null(path)) {
+    ## only the selected model is built
+    if (best_k == 1) {
+      best_model <- base_model
+    } else if (save == "all") {
+      best_model <- all_models[[best_k - 1]]
+    } else {
+      best_model <- prune(base_model, cutoff = cutoffs[best_k - 1])
     }
   }
   pre_result <- list(
@@ -246,4 +275,46 @@ print.tune_vlmc <- function(x, ...) {
   cat(tune_best_loglikelihood(x))
   cat(")\n")
   invisible(x)
+}
+
+## Log likelihoods (as returned by loglikelihood() or logLik()) and
+## characteristics of the models obtained by pruning a C++ VLMC with each of the
+## cutoffs (in increasing order), computed in a single pass. The first model is
+## the VLMC itself. Returns NULL when the single pass cannot be used.
+tune_path_cpp <- function(model, cutoffs, x, initial, max_order) {
+  restore_model(model)
+  if (model$cutoff <= 0) {
+    ## the tree may contain sentinel nodes
+    return(NULL)
+  }
+  ix <- convert_with_check(x, model$vals, "newdata")$ix
+  if (initial == "truncated" && max_order >= length(ix)) {
+    ## loglikelihood() reports an error in this case
+    return(NULL)
+  }
+  path <- model$root$tune_path(cutoffs, ix, max_order)
+  if (!isTRUE(path$ok)) {
+    return(NULL)
+  }
+  nb_vals <- length(model$vals)
+  path$ll <- lapply(seq_along(path$depth), function(m) {
+    if (initial == "truncated") {
+      value <- path$truncated_ll[m]
+      nobs <- max(0, length(ix) - max_order)
+      df <- path$nb_ctx[m] * (nb_vals - 1)
+    } else if (initial == "extended") {
+      value <- path$tree_ll[m]
+      nobs <- max(0, model$data_size)
+      df <- (path$nb_ctx[m] + path$full_nodes[m]) * (nb_vals - 1)
+    } else {
+      value <- path$tree_ll[m] - path$extended_ll[m]
+      nobs <- max(0, model$data_size)
+      df <- path$nb_ctx[m] * (nb_vals - 1) + path$depth[m]
+    }
+    attr(value, "nobs") <- nobs
+    attr(value, "df") <- df
+    attr(value, "initial") <- initial
+    structure(value, class = c("logLikMixVLMC", "logLik"))
+  })
+  path
 }

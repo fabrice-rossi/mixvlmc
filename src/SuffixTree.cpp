@@ -1,6 +1,8 @@
 #include <memory>
 #include <vector>
+#include <numeric>
 #include "SuffixTree.h"
+#include "dfs.h"
 using namespace Rcpp;
 
 //' @name SuffixTree
@@ -1189,4 +1191,280 @@ SuffixTree* build_suffix_tree(const IntegerVector& x, int nb_vals) {
   std::unique_ptr<SuffixTree> tree(new SuffixTree());
   tree->insert(x, nb_vals);
   return tree.release();
+}
+
+// Characteristics of the models obtained by pruning the tree with each of the
+// cut off values (in increasing order), computed in a single pass. The tree
+// must be the explicit tree of a VLMC (with reverse links) pruned with a
+// positive cut off, without sentinel nodes. For each model (the tree itself
+// followed by one model per cut off), the function reports:
+// - depth: the depth of the model
+// - nb_ctx: the number of contexts
+// - full_nodes: the number of full nodes (see count_full_nodes)
+// - tree_ll: the log likelihood computed from the counts (see logLik)
+// - truncated_ll: the log likelihood of y ignoring its first ignore values
+//   (see loglikelihood with extended = false); ignore must be at least the
+//   depth of the tree
+// - extended_ll: the log likelihood of the first depth values of y (see
+//   loglikelihood with extended = true), where depth is the depth of the
+//   model
+//
+// Pruning a node with a cut off K removes it when its criterion is smaller
+// than K and all its children are removed: this happens if and only if the
+// maximum of the criteria in its subtree (its threshold) is smaller than K.
+// When a node is removed, the observations it predicts are predicted by its
+// parent: the log likelihoods are updated by moving the corresponding
+// "masses" (numbers of observations per value) from the node to its parent.
+List SuffixTree::tune_path(const NumericVector& cutoffs,
+                           const IntegerVector& y,
+                           int ignore) const {
+  if(!has_reverse) {
+    stop("tune_path requires reverse links");
+  }
+  if(ignore < max_depth) {
+    stop("tune_path requires to ignore at least depth observations");
+  }
+  int k = max_x + 1;
+  // nodes in pre-order, with the index of their parent
+  std::vector<const EdgeNode*> nodes;
+  std::vector<int> parent;
+  std::unordered_map<const EdgeNode*, int> index;
+  bool has_sentinel = false;
+  struct State {};
+  dfs<int, State>(
+      (const EdgeNode*)root,
+      [&](const EdgeNode* node, const EdgeNode* p, int key, State&, int&) {
+        if(is_sentinel_key(key)) {
+          has_sentinel = true;
+          return false;
+        }
+        index[node] = (int)nodes.size();
+        nodes.push_back(node);
+        parent.push_back(p == nullptr ? -1 : index[p]);
+        return true;
+      },
+      [&](const EdgeNode*, State&, std::vector<int>&) { return 0; });
+  if(has_sentinel) {
+    return List::create(Named("ok") = false);
+  }
+  int nb_nodes = (int)nodes.size();
+  std::size_t sk = (std::size_t)k;
+  // counts, thresholds and structure
+  std::vector<int> counts(nb_nodes * sk, 0);
+  std::vector<int> total(nb_nodes);
+  std::vector<double> threshold(nb_nodes, 0.0);
+  std::vector<int> alive_children(nb_nodes, 0);
+  std::vector<int> depth(nb_nodes);
+  for(int u = 0; u < nb_nodes; u++) {
+    const EdgeNode* node = nodes[u];
+    for(auto count : *(node->counts)) {
+      counts[u * sk + count.first] = count.second;
+    }
+    total[u] = node->total_count;
+    depth[u] = node->depth;
+    alive_children[u] = (int)node->children.size();
+    if(parent[u] >= 0) {
+      threshold[u] = kl_criterion(node->counts, node->total_count,
+                                  node->parent->counts,
+                                  node->parent->total_count);
+    }
+  }
+  // threshold of a node: maximum of the criteria in its subtree (children
+  // have larger indices than their parent)
+  for(int u = nb_nodes - 1; u > 0; u--) {
+    if(threshold[u] > threshold[parent[u]]) {
+      threshold[parent[u]] = threshold[u];
+    }
+  }
+  auto log_prob = [&](int u, int a) {
+    return log(((double)counts[u * sk + a]) / total[u]);
+  };
+  // masses for the log likelihood computed from the counts: local counts
+  std::vector<long> tree_mass(counts.begin(), counts.end());
+  for(int u = 1; u < nb_nodes; u++) {
+    for(int a = 0; a < k; a++) {
+      tree_mass[parent[u] * sk + a] -= counts[u * sk + a];
+    }
+  }
+  // masses for the truncated log likelihood: matched contexts of y, using the
+  // same walk as loglikelihood
+  std::vector<long> walk_mass(nb_nodes * sk, 0);
+  int ny = y.size();
+  int nb_first = std::min(max_depth, ny);
+  std::vector<int> first_match(nb_first);
+  {
+    EdgeNode* current = root;
+    for(int i = 0; i < ny; i++) {
+      check_interrupt(i);
+      int u = index.at(current);
+      if(i < nb_first) {
+        first_match[i] = u;
+      }
+      if(i >= ignore) {
+        walk_mass[u * sk + y[i]]++;
+      }
+      current = (*(current->reverse))[y[i]];
+      int max_ctx = std::min(i + 1, max_depth);
+      int pos = i - current->depth;
+      while(current->depth < max_ctx) {
+        auto child = current->children.find(y[pos]);
+        if(child != current->children.end()) {
+          current = child->second;
+          pos--;
+        } else {
+          break;
+        }
+      }
+    }
+  }
+  // initial log likelihoods (masses on values with null counts give -Inf)
+  long double tree_ll = 0, walk_ll = 0;
+  long tree_inf = 0, walk_inf = 0;
+  for(int u = 0; u < nb_nodes; u++) {
+    for(int a = 0; a < k; a++) {
+      std::size_t ua = u * sk + a;
+      if(tree_mass[ua] > 0) {
+        if(counts[ua] > 0) {
+          tree_ll += tree_mass[ua] * log_prob(u, a);
+        } else {
+          tree_inf++;
+        }
+      }
+      if(walk_mass[ua] > 0) {
+        if(counts[ua] > 0) {
+          walk_ll += walk_mass[ua] * log_prob(u, a);
+        } else {
+          walk_inf++;
+        }
+      }
+    }
+  }
+  // structure of the current model
+  int nb_ctx = 0;
+  int full_nodes = 0;
+  int max_d = 0;
+  std::vector<int> depth_count;
+  for(int u = 0; u < nb_nodes; u++) {
+    if(alive_children[u] < k) {
+      nb_ctx++;
+    }
+    if(alive_children[u] == k) {
+      full_nodes++;
+    }
+    if(depth[u] >= (int)depth_count.size()) {
+      depth_count.resize(depth[u] + 1, 0);
+    }
+    depth_count[depth[u]]++;
+    max_d = std::max(max_d, depth[u]);
+  }
+  // representative of each node in the current model (union find)
+  std::vector<int> rep(nb_nodes);
+  std::iota(rep.begin(), rep.end(), 0);
+  auto find = [&](int u) {
+    int r = u;
+    while(rep[r] != r) {
+      r = rep[r];
+    }
+    while(rep[u] != r) {
+      int next = rep[u];
+      rep[u] = r;
+      u = next;
+    }
+    return r;
+  };
+  // removal order: increasing thresholds, deeper nodes first for ties (the
+  // threshold of a node is at least the one of its descendants)
+  std::vector<int> order(nb_nodes - 1);
+  std::iota(order.begin(), order.end(), 1);
+  std::sort(order.begin(), order.end(), [&](int u, int v) {
+    if(threshold[u] != threshold[v]) {
+      return threshold[u] < threshold[v];
+    }
+    return depth[u] > depth[v];
+  });
+  int nb_models = cutoffs.size() + 1;
+  IntegerVector r_depth(nb_models), r_nb_ctx(nb_models), r_full(nb_models);
+  NumericVector r_tree_ll(nb_models), r_truncated_ll(nb_models),
+      r_extended_ll(nb_models);
+  double inf = std::numeric_limits<double>::infinity();
+  std::size_t next = 0;
+  for(int m = 0; m < nb_models; m++) {
+    if(m > 0) {
+      double K = cutoffs[m - 1];
+      while(next < order.size() && threshold[order[next]] < K) {
+        int u = order[next];
+        next++;
+        int p = parent[u];
+        for(int a = 0; a < k; a++) {
+          std::size_t ua = u * sk + a, pa = p * sk + a;
+          // the counts of the parent are larger than the ones of the child,
+          // thus the masses moved to the parent cannot create infinite values
+          if(tree_mass[ua] > 0) {
+            if(counts[ua] > 0) {
+              tree_ll -= tree_mass[ua] * log_prob(u, a);
+            } else {
+              tree_inf--;
+            }
+            if(counts[pa] > 0) {
+              tree_ll += tree_mass[ua] * log_prob(p, a);
+            } else {
+              tree_inf++;
+            }
+            tree_mass[pa] += tree_mass[ua];
+            tree_mass[ua] = 0;
+          }
+          if(walk_mass[ua] > 0) {
+            if(counts[ua] > 0) {
+              walk_ll -= walk_mass[ua] * log_prob(u, a);
+            } else {
+              walk_inf--;
+            }
+            if(counts[pa] > 0) {
+              walk_ll += walk_mass[ua] * log_prob(p, a);
+            } else {
+              walk_inf++;
+            }
+            walk_mass[pa] += walk_mass[ua];
+            walk_mass[ua] = 0;
+          }
+        }
+        // u is a leaf, thus a context
+        nb_ctx--;
+        if(alive_children[p] == k) {
+          full_nodes--;
+          nb_ctx++;
+        }
+        alive_children[p]--;
+        depth_count[depth[u]]--;
+        while(max_d > 0 && depth_count[max_d] == 0) {
+          max_d--;
+        }
+        rep[u] = p;
+      }
+    }
+    r_depth[m] = max_d;
+    r_nb_ctx[m] = nb_ctx;
+    r_full[m] = full_nodes;
+    r_tree_ll[m] = tree_inf > 0 ? -inf : (double)tree_ll;
+    r_truncated_ll[m] = walk_inf > 0 ? -inf : (double)walk_ll;
+    // log likelihood of the first max_d values of y
+    double ext = 0;
+    int nb_ext = std::min(max_d, nb_first);
+    for(int i = 0; i < nb_ext; i++) {
+      int u = find(first_match[i]);
+      if(counts[u * sk + y[i]] > 0) {
+        ext += log_prob(u, y[i]);
+      } else {
+        ext = -inf;
+        break;
+      }
+    }
+    r_extended_ll[m] = ext;
+  }
+  return List::create(Named("ok") = true, Named("depth") = r_depth,
+                      Named("nb_ctx") = r_nb_ctx,
+                      Named("full_nodes") = r_full,
+                      Named("tree_ll") = r_tree_ll,
+                      Named("truncated_ll") = r_truncated_ll,
+                      Named("extended_ll") = r_extended_ll);
 }
