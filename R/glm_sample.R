@@ -33,11 +33,7 @@ glm_sample_one.glm <- function(model, newdata, lev) {
 
 #' @exportS3Method
 glm_sample_one.vglm <- function(model, newdata, lev) {
-  if (ncol(newdata) == 0) {
-    probs <- VGAM::predictvglm(model, type = "response")[1, ]
-  } else {
-    probs <- VGAM::predictvglm(model, newdata, type = "response")[1, ]
-  }
+  probs <- vglm_predict(model, newdata)[1, ]
   if (length(probs) < length(lev)) {
     ## degenerate case
     model_lev <- model@extra$colnames.y

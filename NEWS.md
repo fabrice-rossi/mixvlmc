@@ -10,6 +10,16 @@
   5 to 30 times faster
 
 ## Bug fixes
+* VLMC with covariates no longer depend on the random number generator of
+  the user. With more than two states, `VGAM` breaks ties at random when it
+  computes probabilities, which consumed random numbers: `covlmc()` and
+  `tune_covlmc()` changed the state of the random number generator, and
+  `simulate.covlmc()` used one random number per training observation for
+  each value simulated by a model without covariates with tied
+  probabilities (so its results depended on the size of the training data).
+  Probabilities are now computed by mixvlmc and `VGAM::vglm()` uses a fixed
+  seed. Breaking change: simulations that were affected give different
+  results for a given seed
 * with the C++ backend, `vlmc()`, `ctx_tree()` and `tune_vlmc()` crashed R
   (C stack overflow) on time series with very long repeats, such as a long run
   of a single state, when the maximal depth is large (`tune_vlmc()` removes the

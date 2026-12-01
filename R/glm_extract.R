@@ -166,7 +166,7 @@ glm_to_probs.glm <- function(model, lev) {
 #' @exportS3Method
 glm_to_probs.vglm <- function(model, lev) {
   if (glm_is_constant(model)) {
-    pre <- VGAM::predictvglm(model, type = "response")[1, ]
+    pre <- vglm_fitted(model)[1, ]
     if (length(pre) < length(lev)) {
       model_lev <- model@extra$colnames.y
       res <- rep(0, length(lev))

@@ -49,7 +49,7 @@ glm_predict.vglm <- function(model, newdata = NULL, lev) {
   if (!is.null(newdata)) {
     probs <- vglm_predict_no_warning(model, newdata)
   } else {
-    probs <- VGAM::predictvglm(model, type = "response")
+    probs <- vglm_fitted(model)
   }
   if (length(lev) != ncol(probs)) {
     ## degenerate case

@@ -138,7 +138,7 @@ constant_model_probs <- function(model) {
   if (is.null(ref_level)) {
     ref_level <- "(Last)"
   }
-  VGAM::multilogitlink(matrix(model$coefficients[1:model$rank], ncol = model$rank),
-    refLevel = ref_level, inverse = TRUE
+  multilogit_inverse(matrix(model$coefficients[1:model$rank], ncol = model$rank),
+    ref_first = identical(ref_level, 1L) || identical(ref_level, 1)
   )[1, ]
 }

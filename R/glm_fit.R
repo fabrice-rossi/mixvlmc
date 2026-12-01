@@ -61,7 +61,7 @@ multinom_warning_ignore_generator <- function(target, target_dist) {
       }
     }
   } else {
-    function(w) { }
+    function(w) {}
   }
 }
 
@@ -162,11 +162,14 @@ fit_glm <- function(target, mm, nb_vals, control) {
           try_vglm <- try(
             withCallingHandlers(
               warning = vgam_warning_ignore,
-              result <- VGAM::vglm(target ~ .,
+              ## VGAM breaks ties at random during the fit (see
+              ## multilogit_inverse()): a fixed seed makes the fit reproducible
+              ## and leaves the random number generator of the user unchanged
+              result <- withr::with_seed(0L, VGAM::vglm(target ~ .,
                 data = mm, family = VGAM::multinomial(refLevel = 1),
                 x.arg = FALSE, y.arg = FALSE, model = FALSE,
                 maxit = getOption("mixvlmc.maxit")
-              )
+              ))
             ),
             silent = TRUE
           )
@@ -194,11 +197,12 @@ fit_glm <- function(target, mm, nb_vals, control) {
           try_vglm <- try(
             withCallingHandlers(
               warning = vgam_warning_ignore,
-              result <- VGAM::vglm(target ~ 1,
+              ## fixed seed: see above
+              result <- withr::with_seed(0L, VGAM::vglm(target ~ 1,
                 data = mm, family = VGAM::multinomial(refLevel = 1),
                 x.arg = FALSE, y.arg = FALSE, model = FALSE,
                 maxit = getOption("mixvlmc.maxit")
-              )
+              ))
             ),
             silent = TRUE
           )
