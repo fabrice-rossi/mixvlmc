@@ -8,6 +8,7 @@
   models when `save = "all"`). Results are unchanged, except for the order in
   which `contexts()` lists the contexts of the selected model; tuning is about
   5 to 30 times faster
+* new logo, also used for the favicons of the website
 
 ## Bug fixes
 * VLMC with covariates no longer depend on the random number generator of
