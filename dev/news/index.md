@@ -2,7 +2,51 @@
 
 ## mixvlmc (development version)
 
+### Improvements
+
+- with the C++ backend,
+  [`tune_vlmc()`](https://fabrice-rossi.github.io/mixvlmc/dev/reference/tune_vlmc.md)
+  computes the likelihoods and the characteristics of all the pruned
+  models in a single pass over the context tree instead of pruning the
+  tree and recomputing the likelihood for each cut off. Only the
+  selected model is built (as well as the intermediate models when
+  `save = "all"`). Results are unchanged, except for the order in which
+  [`contexts()`](https://fabrice-rossi.github.io/mixvlmc/dev/reference/contexts.md)
+  lists the contexts of the selected model; tuning is about 5 to 30
+  times faster
+- new logo, also used for the favicons of the website
+
+### Bug fixes
+
+- VLMC with covariates no longer depend on the random number generator
+  of the user. With more than two states, `VGAM` breaks ties at random
+  when it computes probabilities, which consumed random numbers:
+  [`covlmc()`](https://fabrice-rossi.github.io/mixvlmc/dev/reference/covlmc.md)
+  and
+  [`tune_covlmc()`](https://fabrice-rossi.github.io/mixvlmc/dev/reference/tune_covlmc.md)
+  changed the state of the random number generator, and
+  [`simulate.covlmc()`](https://fabrice-rossi.github.io/mixvlmc/dev/reference/simulate.covlmc.md)
+  used one random number per training observation for each value
+  simulated by a model without covariates with tied probabilities (so
+  its results depended on the size of the training data). Probabilities
+  are now computed by mixvlmc and
+  [`VGAM::vglm()`](https://rdrr.io/pkg/VGAM/man/vglm.html) uses a fixed
+  seed. Breaking change: simulations that were affected give different
+  results for a given seed
+- with the C++ backend,
+  [`vlmc()`](https://fabrice-rossi.github.io/mixvlmc/dev/reference/vlmc.md),
+  [`ctx_tree()`](https://fabrice-rossi.github.io/mixvlmc/dev/reference/ctx_tree.md)
+  and
+  [`tune_vlmc()`](https://fabrice-rossi.github.io/mixvlmc/dev/reference/tune_vlmc.md)
+  crashed R (C stack overflow) on time series with very long repeats,
+  such as a long run of a single state, when the maximal depth is large
+  ([`tune_vlmc()`](https://fabrice-rossi.github.io/mixvlmc/dev/reference/tune_vlmc.md)
+  removes the depth limit with this backend): the traversals of the
+  context trees are no longer recursive
+
 ## mixvlmc 0.3.1
+
+CRAN release: 2026-11-27
 
 This release introduces a class for discrete time series, a new
 representation of context trees with a LaTeX output integrated with

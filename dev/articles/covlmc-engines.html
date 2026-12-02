@@ -5,6 +5,11 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <title>Computing engines and control of VLMC with covariates • mixvlmc</title>
+<!-- favicons --><link rel="icon" type="image/png" sizes="96x96" href="../favicon-96x96.png">
+<link rel="icon" type="”image/svg+xml”" href="../favicon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
+<link rel="icon" sizes="any" href="../favicon.ico">
+<link rel="manifest" href="../site.webmanifest">
 <!-- mathjax math --><script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script><script>
   window.MathJax = {
     chtml: {
@@ -87,8 +92,7 @@
 
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
-
-      <h1>Computing engines and control of VLMC with covariates</h1>
+      <img src="../logo.svg" class="logo" alt=""><h1>Computing engines and control of VLMC with covariates</h1>
             
       
       <small class="dont-index">Source: <a href="https://github.com/fabrice-rossi/mixvlmc/blob/main/vignettes/articles/covlmc-engines.Rmd" class="external-link"><code>vignettes/articles/covlmc-engines.Rmd</code></a></small>
@@ -718,7 +722,7 @@ by the object in the R session.</p>
 <span>  <span class="st">"nnet::multinom()"</span> <span class="op">=</span> <span class="va">model_multinom</span></span>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt;                  object_size_kb serialised_kb</span></span>
-<span><span class="co">#&gt; VGAM::vglm()               5299          2703</span></span>
+<span><span class="co">#&gt; VGAM::vglm()               5264          2697</span></span>
 <span><span class="co">#&gt; nnet::multinom()           1132           683</span></span></code></pre></div>
 <p>The two measures do not agree, as they do not account for the
 components of the objects in the same way, but both show that the models
@@ -743,7 +747,7 @@ removed and only their coefficients are kept.</p>
 <span>  <span class="st">"trim()"</span> <span class="op">=</span> <span class="fu"><a href="../reference/trim.html">trim</a></span><span class="op">(</span><span class="va">model_glm</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt;                         object_size_kb serialised_kb</span></span>
-<span><span class="co">#&gt; untrimmed                         5299          2703</span></span>
+<span><span class="co">#&gt; untrimmed                         5264          2697</span></span>
 <span><span class="co">#&gt; trim(keep_model = TRUE)           3893           702</span></span>
 <span><span class="co">#&gt; trim()                              36             7</span></span></code></pre></div>
 <p>The fully trimmed model is very small, but it supports fewer
@@ -870,7 +874,7 @@ processing contexts:</p>
 <span>  <span class="st">"best_trimming = \"full\""</span> <span class="op">=</span> <span class="va">elec_glm_trimmed</span></span>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt;                        object_size_kb serialised_kb</span></span>
-<span><span class="co">#&gt; default                          5302          2704</span></span>
+<span><span class="co">#&gt; default                          5267          2697</span></span>
 <span><span class="co">#&gt; best_trimming = "full"             39             8</span></span></code></pre></div>
 <p>The trimmed result still gives access to the selected model and to
 the results of the selection process, for instance:</p>
